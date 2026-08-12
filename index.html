@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Reporte de Retenciones SRI</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="lib/xlsx.full.min.js"></script>
+<style>
+  :root {
+    --bg: #f4f6f8;
+    --panel: #ffffff;
+    --border: #d9dee3;
+    --text: #1f2933;
+    --muted: #5f6b7a;
+    --accent: #0a5c36;
+    --accent-dark: #073f25;
+    --accent-light: #e6f2ec;
+    --danger: #b3261e;
+    --danger-bg: #fdecea;
+    --ok-bg: #e6f2ec;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+  }
+  header {
+    background: var(--accent-dark);
+    color: #fff;
+    padding: 22px 32px;
+  }
+  header h1 { margin: 0; font-size: 20px; font-weight: 600; }
+  header p { margin: 4px 0 0; font-size: 13px; color: #cfe3d8; }
+  main {
+    max-width: 900px;
+    margin: 28px auto;
+    padding: 0 20px 60px;
+  }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 24px;
+    margin-bottom: 20px;
+  }
+  .dropzone {
+    border: 2px dashed var(--border);
+    border-radius: 10px;
+    padding: 40px 20px;
+    text-align: center;
+    color: var(--muted);
+    cursor: pointer;
+    transition: border-color .15s, background .15s;
+  }
+  .dropzone.dragover {
+    border-color: var(--accent);
+    background: var(--accent-light);
+    color: var(--accent-dark);
+  }
+  .dropzone strong { color: var(--text); }
+  .dropzone input { display: none; }
+  #fileList {
+    margin-top: 16px;
+    max-height: 220px;
+    overflow-y: auto;
+    font-size: 13px;
+  }
+  #fileList .row {
+    display: flex;
+    justify-content: space-between;
+    padding: 6px 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  #fileList .row:last-child { border-bottom: none; }
+  #fileList .name { color: var(--text); }
+  #fileList .remove {
+    color: var(--danger);
+    cursor: pointer;
+    font-size: 12px;
+    background: none;
+    border: none;
+  }
+  .actions {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-top: 20px;
+  }
+  button.primary {
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    padding: 12px 22px;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  button.primary:disabled {
+    background: #a9b6ac;
+    cursor: not-allowed;
+  }
+  button.secondary {
+    background: none;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    padding: 11px 16px;
+    border-radius: 8px;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  #status { font-size: 13px; color: var(--muted); }
+  .summary-cards {
+    display: flex;
+    gap: 14px;
+    margin-top: 20px;
+    flex-wrap: wrap;
+  }
+  .card {
+    flex: 1;
+    min-width: 140px;
+    background: var(--accent-light);
+    border-radius: 8px;
+    padding: 14px 16px;
+  }
+  .card .label { font-size: 12px; color: var(--muted); }
+  .card .value { font-size: 20px; font-weight: 700; color: var(--accent-dark); margin-top: 2px; }
+  #errors {
+    margin-top: 18px;
+    background: var(--danger-bg);
+    border: 1px solid #f3c2be;
+    border-radius: 8px;
+    padding: 14px 16px;
+    font-size: 13px;
+    color: var(--danger);
+    display: none;
+  }
+  #errors ul { margin: 6px 0 0; padding-left: 18px; }
+  h2 { font-size: 15px; margin: 0 0 4px; }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 8px; }
+  table.preview {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+    margin-top: 14px;
+  }
+  table.preview th, table.preview td {
+    border: 1px solid var(--border);
+    padding: 6px 8px;
+    text-align: left;
+    white-space: nowrap;
+  }
+  table.preview th { background: #f0f3f1; }
+  .preview-wrap { overflow-x: auto; max-height: 320px; overflow-y: auto; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Reporte de Retenciones SRI</h1>
+  <p>Convierte tus comprobantes de retención electrónicos (XML) en un reporte Excel — todo se procesa en tu equipo, ningún archivo se sube a internet.</p>
+</header>
+
+<main>
+  <div class="panel">
+    <h2>1. Cargar comprobantes XML</h2>
+    <p class="hint">Arrastra aquí tus archivos .xml (puedes soltar varios a la vez) o haz clic para seleccionarlos.</p>
+    <div class="dropzone" id="dropzone">
+      <div><strong>Suelta tus archivos XML aquí</strong></div>
+      <div>o haz clic para elegirlos desde tu computador</div>
+      <input type="file" id="fileInput" multiple accept=".xml">
+    </div>
+    <div id="fileList"></div>
+    <div class="actions">
+      <button class="primary" id="generateBtn" disabled>Generar Reporte Excel</button>
+      <button class="secondary" id="clearBtn">Limpiar</button>
+      <span id="status"></span>
+    </div>
+    <div id="errors"></div>
+  </div>
+
+  <div class="panel" id="resultsPanel" style="display:none;">
+    <h2>2. Resultado</h2>
+    <div class="summary-cards" id="summaryCards"></div>
+    <div class="preview-wrap">
+      <table class="preview" id="previewTable"></table>
+    </div>
+  </div>
+</main>
+
+<script>
+const state = { files: [] };
+
+const dropzone = document.getElementById('dropzone');
+const fileInput = document.getElementById('fileInput');
+const fileListEl = document.getElementById('fileList');
+const generateBtn = document.getElementById('generateBtn');
+const clearBtn = document.getElementById('clearBtn');
+const statusEl = document.getElementById('status');
+const errorsEl = document.getElementById('errors');
+const resultsPanel = document.getElementById('resultsPanel');
+const summaryCards = document.getElementById('summaryCards');
+const previewTable = document.getElementById('previewTable');
+
+dropzone.addEventListener('click', () => fileInput.click());
+dropzone.addEventListener('dragover', e => { e.preventDefault(); dropzone.classList.add('dragover'); });
+dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+dropzone.addEventListener('drop', e => {
+  e.preventDefault();
+  dropzone.classList.remove('dragover');
+  addFiles(e.dataTransfer.files);
+});
+fileInput.addEventListener('change', e => { addFiles(e.target.files); fileInput.value = ''; });
+
+function addFiles(fileListObj) {
+  for (const f of fileListObj) {
+    if (!/\.xml$/i.test(f.name)) continue;
+    if (!state.files.some(existing => existing.name === f.name && existing.size === f.size)) {
+      state.files.push(f);
+    }
+  }
+  renderFileList();
+}
+
+function renderFileList() {
+  fileListEl.innerHTML = '';
+  state.files.forEach((f, idx) => {
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.innerHTML = `<span class="name">${f.name}</span>`;
+    const btn = document.createElement('button');
+    btn.className = 'remove';
+    btn.textContent = 'Quitar';
+    btn.onclick = () => { state.files.splice(idx, 1); renderFileList(); };
+    row.appendChild(btn);
+    fileListEl.appendChild(row);
+  });
+  generateBtn.disabled = state.files.length === 0;
+  statusEl.textContent = state.files.length ? `${state.files.length} archivo(s) listo(s)` : '';
+}
+
+clearBtn.addEventListener('click', () => {
+  state.files = [];
+  renderFileList();
+  resultsPanel.style.display = 'none';
+  errorsEl.style.display = 'none';
+});
+
+const IMPUESTO_MAP = { '1': 'RENTA', '2': 'IVA', '6': 'ISD', '3': 'ICE' };
+const DOC_SUSTENTO_MAP = {
+  '01': 'Factura', '04': 'Nota de Crédito', '05': 'Nota de Débito',
+  '06': 'Guía de Remisión', '07': 'Comprobante de Retención', '08': 'Liquidación de Compra'
+};
+
+function text(node, selector) {
+  const el = node ? node.querySelector(selector) : null;
+  return el ? el.textContent.trim() : '';
+}
+function num(v) {
+  const n = parseFloat(v);
+  return isNaN(n) ? 0 : n;
+}
+
+function parseComprobante(xmlString, fileName) {
+  const parser = new DOMParser();
+  let doc = parser.parseFromString(xmlString, 'application/xml');
+  if (doc.querySelector('parsererror')) throw new Error('XML mal formado');
+
+  let root = doc.documentElement;
+  if (root.tagName === 'autorizacion') {
+    const inner = text(doc, 'comprobante');
+    if (!inner) throw new Error('No se encontró el nodo <comprobante> dentro de <autorizacion>');
+    doc = parser.parseFromString(inner, 'application/xml');
+    if (doc.querySelector('parsererror')) throw new Error('El comprobante interno está mal formado');
+    root = doc.documentElement;
+  }
+  if (root.tagName !== 'comprobanteRetencion') {
+    throw new Error(`Estructura no reconocida (raíz: <${root.tagName}>)`);
+  }
+
+  const infoTrib = doc.querySelector('infoTributaria');
+  const infoComp = doc.querySelector('infoCompRetencion');
+
+  const header = {
+    archivo: fileName,
+    claveAcceso: text(infoTrib, 'claveAcceso'),
+    numeroComprobante: `${text(infoTrib, 'estab')}-${text(infoTrib, 'ptoEmi')}-${text(infoTrib, 'secuencial')}`,
+    rucAgente: text(infoTrib, 'ruc'),
+    razonSocialAgente: text(infoTrib, 'razonSocial'),
+    fechaEmision: text(infoComp, 'fechaEmision'),
+    periodoFiscal: text(infoComp, 'periodoFiscal'),
+    identificacionSujeto: text(infoComp, 'identificacionSujetoRetenido'),
+    razonSocialSujeto: text(infoComp, 'razonSocialSujetoRetenido'),
+  };
+
+  const rows = [];
+  const docsSustento = doc.querySelectorAll('docsSustento > docSustento');
+  docsSustento.forEach(docSust => {
+    const docInfo = {
+      tipoDocSustento: text(docSust, 'codDocSustento'),
+      numDocSustento: text(docSust, 'numDocSustento'),
+      fechaDocSustento: text(docSust, 'fechaEmisionDocSustento'),
+      totalSinImpuestos: num(text(docSust, 'totalSinImpuestos')),
+      importeTotal: num(text(docSust, 'importeTotal')),
+    };
+    const retenciones = docSust.querySelectorAll('retenciones > retencion');
+    retenciones.forEach(ret => {
+      const codigo = text(ret, 'codigo');
+      rows.push({
+        ...header,
+        tipoDocSustentoCodigo: docInfo.tipoDocSustento,
+        tipoDocSustento: DOC_SUSTENTO_MAP[docInfo.tipoDocSustento] || docInfo.tipoDocSustento,
+        numDocSustento: docInfo.numDocSustento,
+        fechaDocSustento: docInfo.fechaDocSustento,
+        totalSinImpuestos: docInfo.totalSinImpuestos,
+        importeTotal: docInfo.importeTotal,
+        impuesto: IMPUESTO_MAP[codigo] || `COD ${codigo}`,
+        codigoRetencion: text(ret, 'codigoRetencion'),
+        baseImponible: num(text(ret, 'baseImponible')),
+        porcentajeRetenido: num(text(ret, 'porcentajeRetener')),
+        valorRetenido: num(text(ret, 'valorRetenido')),
+      });
+    });
+  });
+
+  if (rows.length === 0) {
+    // Comprobante sin líneas de retención detectadas; igual se registra una fila con los datos de cabecera
+    rows.push({ ...header, tipoDocSustentoCodigo: '', tipoDocSustento: '', numDocSustento: '',
+      fechaDocSustento: '', totalSinImpuestos: 0, importeTotal: 0, impuesto: '', codigoRetencion: '',
+      baseImponible: 0, porcentajeRetenido: 0, valorRetenido: 0 });
+  }
+  return rows;
+}
+
+function readFileAsText(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsText(file, 'UTF-8');
+  });
+}
+
+generateBtn.addEventListener('click', async () => {
+  generateBtn.disabled = true;
+  statusEl.textContent = 'Procesando...';
+  errorsEl.style.display = 'none';
+  errorsEl.innerHTML = '';
+
+  const allRows = [];
+  const errors = [];
+
+  for (const file of state.files) {
+    try {
+      const text = await readFileAsText(file);
+      const rows = parseComprobante(text, file.name);
+      allRows.push(...rows);
+    } catch (err) {
+      errors.push(`${file.name}: ${err.message}`);
+    }
+  }
+
+  if (errors.length) {
+    errorsEl.style.display = 'block';
+    errorsEl.innerHTML = `<strong>${errors.length} archivo(s) no se pudieron procesar:</strong><ul>${errors.map(e => `<li>${e}</li>`).join('')}</ul>`;
+  }
+
+  if (allRows.length === 0) {
+    statusEl.textContent = 'No se generó ningún dato. Revisa los errores arriba.';
+    generateBtn.disabled = false;
+    return;
+  }
+
+  buildAndDownloadExcel(allRows);
+  renderPreview(allRows);
+  statusEl.textContent = `Listo — ${state.files.length - errors.length} de ${state.files.length} archivo(s) procesados.`;
+  generateBtn.disabled = false;
+});
+
+function buildAndDownloadExcel(rows) {
+  const detalle = rows.map(r => ({
+    'Archivo': r.archivo,
+    'Clave de Acceso': r.claveAcceso,
+    'N° Comprobante Retención': r.numeroComprobante,
+    'Fecha Emisión': r.fechaEmision,
+    'Periodo Fiscal': r.periodoFiscal,
+    'RUC Agente Retención': r.rucAgente,
+    'Razón Social Agente Retención': r.razonSocialAgente,
+    'Identificación Sujeto Retenido': r.identificacionSujeto,
+    'Razón Social Sujeto Retenido': r.razonSocialSujeto,
+    'Tipo Doc. Sustento': r.tipoDocSustento,
+    'N° Doc. Sustento': r.numDocSustento,
+    'Fecha Doc. Sustento': r.fechaDocSustento,
+    'Total Sin Impuestos': r.totalSinImpuestos,
+    'Importe Total Doc.': r.importeTotal,
+    'Impuesto': r.impuesto,
+    'Código Retención': r.codigoRetencion,
+    'Base Imponible': r.baseImponible,
+    '% Retenido': r.porcentajeRetenido,
+    'Valor Retenido': r.valorRetenido,
+  }));
+
+  // Resumen por proveedor (sujeto retenido)
+  const porProveedor = {};
+  rows.forEach(r => {
+    const key = r.identificacionSujeto + '|' + r.razonSocialSujeto;
+    if (!porProveedor[key]) {
+      porProveedor[key] = {
+        'Identificación': r.identificacionSujeto,
+        'Razón Social': r.razonSocialSujeto,
+        'RENTA': 0, 'IVA': 0, 'ISD': 0, 'OTROS': 0, 'Total Retenido': 0,
+        'N° Comprobantes': new Set(),
+      };
+    }
+    const p = porProveedor[key];
+    const bucket = ['RENTA', 'IVA', 'ISD'].includes(r.impuesto) ? r.impuesto : 'OTROS';
+    p[bucket] += r.valorRetenido;
+    p['Total Retenido'] += r.valorRetenido;
+    p['N° Comprobantes'].add(r.claveAcceso || r.numeroComprobante);
+  });
+  const resumenProveedor = Object.values(porProveedor).map(p => ({
+    'Identificación': p['Identificación'],
+    'Razón Social': p['Razón Social'],
+    'RENTA': round2(p['RENTA']),
+    'IVA': round2(p['IVA']),
+    'ISD': round2(p['ISD']),
+    'OTROS': round2(p['OTROS']),
+    'Total Retenido': round2(p['Total Retenido']),
+    'N° Comprobantes': p['N° Comprobantes'].size,
+  })).sort((a, b) => b['Total Retenido'] - a['Total Retenido']);
+
+  // Resumen por comprobante
+  const porComprobante = {};
+  rows.forEach(r => {
+    const key = r.claveAcceso || (r.archivo + r.numeroComprobante);
+    if (!porComprobante[key]) {
+      porComprobante[key] = {
+        'Archivo': r.archivo,
+        'N° Comprobante': r.numeroComprobante,
+        'Fecha Emisión': r.fechaEmision,
+        'RUC Agente Retención': r.rucAgente,
+        'Razón Social Agente Retención': r.razonSocialAgente,
+        'Proveedor': r.razonSocialSujeto,
+        'RENTA': 0, 'IVA': 0, 'ISD': 0, 'OTROS': 0, 'Total Retenido': 0,
+      };
+    }
+    const c = porComprobante[key];
+    const bucket = ['RENTA', 'IVA', 'ISD'].includes(r.impuesto) ? r.impuesto : 'OTROS';
+    c[bucket] += r.valorRetenido;
+    c['Total Retenido'] += r.valorRetenido;
+  });
+  const resumenComprobante = Object.values(porComprobante).map(c => ({
+    ...c, 'RENTA': round2(c['RENTA']), 'IVA': round2(c['IVA']), 'ISD': round2(c['ISD']),
+    'OTROS': round2(c['OTROS']), 'Total Retenido': round2(c['Total Retenido']),
+  }));
+
+  const wb = XLSX.utils.book_new();
+  const wsDetalle = XLSX.utils.json_to_sheet(detalle);
+  const wsProveedor = XLSX.utils.json_to_sheet(resumenProveedor);
+  const wsComprobante = XLSX.utils.json_to_sheet(resumenComprobante);
+
+  autoWidth(wsDetalle, detalle);
+  autoWidth(wsProveedor, resumenProveedor);
+  autoWidth(wsComprobante, resumenComprobante);
+
+  XLSX.utils.book_append_sheet(wb, wsDetalle, 'Detalle');
+  XLSX.utils.book_append_sheet(wb, wsProveedor, 'Resumen por Proveedor');
+  XLSX.utils.book_append_sheet(wb, wsComprobante, 'Resumen por Comprobante');
+
+  const now = new Date();
+  const stamp = now.toISOString().slice(0, 10);
+  XLSX.writeFile(wb, `Reporte_Retenciones_${stamp}.xlsx`);
+
+  renderSummaryCards(rows, resumenProveedor, resumenComprobante);
+}
+
+function round2(n) { return Math.round(n * 100) / 100; }
+
+function autoWidth(ws, data) {
+  if (!data.length) return;
+  const cols = Object.keys(data[0]);
+  ws['!cols'] = cols.map(key => {
+    const maxLen = Math.max(key.length, ...data.map(row => String(row[key] ?? '').length));
+    return { wch: Math.min(Math.max(maxLen + 2, 10), 45) };
+  });
+}
+
+function renderSummaryCards(rows, resumenProveedor, resumenComprobante) {
+  resultsPanel.style.display = 'block';
+  const totalRetenido = rows.reduce((s, r) => s + r.valorRetenido, 0);
+  const totalRenta = rows.filter(r => r.impuesto === 'RENTA').reduce((s, r) => s + r.valorRetenido, 0);
+  const totalIva = rows.filter(r => r.impuesto === 'IVA').reduce((s, r) => s + r.valorRetenido, 0);
+  summaryCards.innerHTML = `
+    <div class="card"><div class="label">Comprobantes</div><div class="value">${resumenComprobante.length}</div></div>
+    <div class="card"><div class="label">Proveedores</div><div class="value">${resumenProveedor.length}</div></div>
+    <div class="card"><div class="label">Total Renta</div><div class="value">$${round2(totalRenta).toFixed(2)}</div></div>
+    <div class="card"><div class="label">Total IVA</div><div class="value">$${round2(totalIva).toFixed(2)}</div></div>
+    <div class="card"><div class="label">Total Retenido</div><div class="value">$${round2(totalRetenido).toFixed(2)}</div></div>
+  `;
+}
+
+function renderPreview(rows) {
+  const cols = ['archivo', 'numeroComprobante', 'fechaEmision', 'razonSocialSujeto', 'impuesto', 'baseImponible', 'porcentajeRetenido', 'valorRetenido'];
+  const labels = ['Archivo', 'N° Comprobante', 'Fecha', 'Proveedor', 'Impuesto', 'Base Imponible', '% Retenido', 'Valor Retenido'];
+  let html = '<thead><tr>' + labels.map(l => `<th>${l}</th>`).join('') + '</tr></thead><tbody>';
+  rows.slice(0, 50).forEach(r => {
+    html += '<tr>' + cols.map(c => `<td>${r[c] ?? ''}</td>`).join('') + '</tr>';
+  });
+  html += '</tbody>';
+  previewTable.innerHTML = html;
+}
+</script>
+</body>
+</html>
